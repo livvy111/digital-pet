@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>猫猫 - 互动版</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{margin:0;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f3ef;}
+.card{width:500px;background:white;border-radius:24px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.08);text-align:center;position:relative;}
+h2{margin:0 0 10px 0;}
+#viewer{width:100%;height:400px;border-radius:16px;background:#f2f2f2;margin-bottom:10px;position:relative;overflow:hidden;}
+input, button{padding:10px;margin:5px;border-radius:20px;border:none;background:#e8e2d8;cursor:pointer;}
+.message{margin-top:10px;color:#666;font-size:14px;}
+.bg-buttons{margin:10px;}
+.bg-buttons button{background:#e0d8c0;}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>数字永生宠物</h2>
+  <div id="viewer"></div>
+  <input type="file" id="upload" accept=".glb,.gltf">
+  <div class="bg-buttons">
+    <button onclick="setBackground(0)">客厅</button>
+    <button onclick="setBackground(1)">卧室</button>
+    <button onclick="setBackground(2)">夜晚</button>
+  </div>
+  <button onclick="interact()">和我互动</button>
+  <div class="message" id="message">支持 .glb / .gltf 文件</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+// ==== 3D 场景 ====
+let scene = new THREE.Scene();
+let camera = new THREE.PerspectiveCamera(45,1,0.1,1000);
+let renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+let container = document.getElementById("viewer");
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+container.appendChild(renderer.domElement);
+camera.position.set(0,1.5,3);
+
+let ambient = new THREE.HemisphereLight(0xffffff,0x444444,1.2);
+scene.add(ambient);
+let directional = new THREE.DirectionalLight(0xffffff,1);
+directional.position.set(5,10,7);
+scene.add(directional);
+
+let controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+let loader = new THREE.GLTFLoader();
+let currentModel = null;
+
+// ==== 背景场景 ====
+const bgImages = [
+  "https://images.unsplash.com/photo-1601758123927-1749dbd2f1de?fit=crop&w=800&h=400", // 客厅
+  "https://images.unsplash.com/photo-1588776814546-95c5d5f4d2c2?fit=crop&w=800&h=400", // 卧室
+  "https://images.unsplash.com/photo-1508739773434-c26b3d09e071?fit=crop&w=800&h=400"  // 夜晚
+];
+
+function setBackground(index){
+  container.style.backgroundImage = `url(${bgImages[index]})`;
+  container.style.backgroundSize = "cover";
+  container.style.backgroundPosition = "center";
+}
+setBackground(0);
+
+// ==== 上传模型 ====
+document.getElementById("upload").addEventListener("change", function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const url = URL.createObjectURL(file);
+  document.getElementById("message").innerText = "加载中…";
+  loader.load(url,
+    function(gltf){
+      if(currentModel){scene.remove(currentModel);}
+      currentModel = gltf.scene;
+
+      const box = new THREE.Box3().setFromObject(currentModel);
+      const center = box.getCenter(new THREE.Vector3());
+      currentModel.position.sub(center);
+
+      const size = box.getSize(new THREE.Vector3()).length();
+      const scale = 2.0/size;
+      currentModel.scale.setScalar(scale);
+
+      scene.add(currentModel);
+      document.getElementById("message").innerText = "加载完成 ✅";
+    },
+    undefined,
+    function(error){
+      console.error(error);
+      document.getElementById("message").innerText = "加载失败 ❌";
+    });
+});
+
+// ==== 情绪互动 ====
+const personalityLines = [
+  "我一直在这里等你。",
+  "今天也想你。",
+  "看到你我就安心了。",
+  "别难过，我陪着你。",
+  "谢谢你来看我。"
+];
+
+// ==== 音效 ====
+let audio = new Audio("https://www.soundjay.com/cat/cat-meow-2.mp3"); // 示例呼吸音，可替换为你猫咪呼吸声
+
+function interact(){
+  // 播放音效
+  audio.currentTime = 0;
+  audio.play();
+
+  // 随机文字
+  const line = personalityLines[Math.floor(Math.random()*personalityLines.length)];
+  document.getElementById("message").innerText = line;
+
+  // 模型轻微跳动
+  if(currentModel){
+    let up = {y:currentModel.position.y};
+    let tween = new TWEEN.Tween(up).to({y:up.y+0.2},200).yoyo(true).repeat(1)
+      .onUpdate(()=>{currentModel.position.y = up.y;})
+      .start();
+  }
+}
+
+// ==== 动画循环 ====
+function animate(){
+  requestAnimationFrame(animate);
+  if(currentModel) currentModel.rotation.y += 0.003;
+  controls.update();
+  renderer.render(scene,camera);
+  TWEEN.update();
+}
+animate();
+
+// ==== 窗口自适应 ====
+window.addEventListener("resize", function(){
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ==== 模型点击互动 ====
+renderer.domElement.addEventListener("click", interact);
+
+// 加载 TWEEN.js 动画库
+var script = document.createElement('script');
+script.src = "https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js";
+document.head.appendChild(script);
+</script>
+</body>
+</html>
